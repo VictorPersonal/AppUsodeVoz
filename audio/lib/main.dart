@@ -41,6 +41,7 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
   // --- Reconocimiento de voz ---
   late stt.SpeechToText _speech;
   bool _isListening = false;
+  bool _isSpeaking = false;
   String _lastWords = '';
   TextEditingController? _activeController;
 
@@ -49,6 +50,19 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
     super.initState();
     _initTts();
     _speech = stt.SpeechToText();
+
+    // 🔊 Detectar cuando el asistente comienza o termina de hablar
+    flutterTts.setStartHandler(() {
+      setState(() {
+        _isSpeaking = true;
+      });
+    });
+
+    flutterTts.setCompletionHandler(() {
+      setState(() {
+        _isSpeaking = false;
+      });
+    });
   }
 
   _initTts() async {
@@ -57,18 +71,29 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
     await flutterTts.setVolume(1.0);
   }
 
+  // --- Hablar ---
   _speak(String text) async {
     if (text.isNotEmpty) {
       await flutterTts.speak(text);
     }
   }
 
-  _readFieldDescription(String fieldName, String description) {
+  _readFieldDescription(String fieldName, String description) async {
+    // Evitar superposición si el asistente aún está hablando
+    if (_isSpeaking) await flutterTts.stop();
     _speak("Campo $fieldName. $description");
   }
 
-  // --- 🔊 Escuchar voz y reemplazar palabras clave ---
+  // --- 🎤 Escuchar voz con pausa automática del asistente ---
   void _startListening(TextEditingController controller) async {
+    // Pausar asistente si está hablando
+    if (_isSpeaking) {
+      await flutterTts.stop();
+      setState(() {
+        _isSpeaking = false;
+      });
+    }
+
     bool available = await _speech.initialize(
       onStatus: (val) {
         if (val == "done") {
@@ -92,7 +117,7 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
         onResult: (val) {
           String texto = val.recognizedWords.toLowerCase();
 
-          // 🧠 Reemplazar palabras habladas por símbolos útiles
+          // 🧠 Reemplazos comunes para correos y símbolos
           texto = texto
               .replaceAll(RegExp(r'\barroba\b'), '@')
               .replaceAll(RegExp(r'\bpunto\b'), '.')
@@ -170,7 +195,7 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
               ),
               SizedBox(height: 20),
 
-              // Campo Nombre
+              // --- Campo Nombre ---
               _buildTextFieldWithSpeech(
                 controller: _nombreController,
                 label: 'Nombre completo *',
@@ -187,13 +212,14 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
 
               SizedBox(height: 15),
 
-              // Campo Email (donde aplicará el reemplazo de "arroba")
+              // --- Campo Correo ---
               _buildTextFieldWithSpeech(
                 controller: _emailController,
                 label: 'Correo electrónico *',
                 hint: 'ejemplo@correo.com',
                 fieldName: 'Correo electrónico',
-                description: 'Requerido. Ingrese un email válido',
+                description:
+                    'Requerido. Ingrese un email válido. Puede decir arroba, punto o guion',
                 keyboardType: TextInputType.emailAddress,
                 validator: (value) {
                   if (value == null || value.isEmpty) {
@@ -275,7 +301,7 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
     );
   }
 
-  // --- Componentes auxiliares (sin cambios) ---
+  // --- Componentes auxiliares ---
   Widget _buildTextFieldWithSpeech({
     required TextEditingController controller,
     required String label,

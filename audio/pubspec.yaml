@@ -12,7 +12,6 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^1.0.8
   flutter_tts: ^3.8.3  #
-  speech_to_text: ^6.3.0
 
 dev_dependencies:
   flutter_test:

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
-import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 void main() {
   runApp(MyApp());
@@ -28,41 +27,20 @@ class AccessibleFormScreen extends StatefulWidget {
 class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
   final FlutterTts flutterTts = FlutterTts();
   final _formKey = GlobalKey<FormState>();
-
-  // Controladores
+  
+  // Controladores para los campos de texto
   TextEditingController _nombreController = TextEditingController();
   TextEditingController _emailController = TextEditingController();
   TextEditingController _telefonoController = TextEditingController();
   TextEditingController _mensajeController = TextEditingController();
-
+  
   String _selectedOption = 'Opción 1';
   bool _aceptoTerminos = false;
-
-  // --- Reconocimiento de voz ---
-  late stt.SpeechToText _speech;
-  bool _isListening = false;
-  bool _isSpeaking = false;
-  String _lastWords = '';
-  TextEditingController? _activeController;
 
   @override
   void initState() {
     super.initState();
     _initTts();
-    _speech = stt.SpeechToText();
-
-    // 🔊 Detectar cuando el asistente comienza o termina de hablar
-    flutterTts.setStartHandler(() {
-      setState(() {
-        _isSpeaking = true;
-      });
-    });
-
-    flutterTts.setCompletionHandler(() {
-      setState(() {
-        _isSpeaking = false;
-      });
-    });
   }
 
   _initTts() async {
@@ -71,76 +49,15 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
     await flutterTts.setVolume(1.0);
   }
 
-  // --- Hablar ---
   _speak(String text) async {
     if (text.isNotEmpty) {
       await flutterTts.speak(text);
     }
   }
 
-  _readFieldDescription(String fieldName, String description) async {
-    // Evitar superposición si el asistente aún está hablando
-    if (_isSpeaking) await flutterTts.stop();
+  // Función para leer la descripción de un campo
+  _readFieldDescription(String fieldName, String description) {
     _speak("Campo $fieldName. $description");
-  }
-
-  // --- 🎤 Escuchar voz con pausa automática del asistente ---
-  void _startListening(TextEditingController controller) async {
-    // Pausar asistente si está hablando
-    if (_isSpeaking) {
-      await flutterTts.stop();
-      setState(() {
-        _isSpeaking = false;
-      });
-    }
-
-    bool available = await _speech.initialize(
-      onStatus: (val) {
-        if (val == "done") {
-          setState(() {
-            _isListening = false;
-          });
-          _speech.stop();
-        }
-      },
-      onError: (val) => print('Error: $val'),
-    );
-
-    if (available) {
-      setState(() {
-        _isListening = true;
-        _activeController = controller;
-      });
-
-      _speech.listen(
-        localeId: 'es_ES',
-        onResult: (val) {
-          String texto = val.recognizedWords.toLowerCase();
-
-          // 🧠 Reemplazos comunes para correos y símbolos
-          texto = texto
-              .replaceAll(RegExp(r'\barroba\b'), '@')
-              .replaceAll(RegExp(r'\bpunto\b'), '.')
-              .replaceAll(RegExp(r'\bguion\b'), '-')
-              .replaceAll(RegExp(r'\bguion bajo\b'), '_')
-              .replaceAll(RegExp(r'\bespacio\b'), ' ');
-
-          setState(() {
-            _lastWords = texto;
-            controller.text = texto;
-          });
-        },
-      );
-    } else {
-      _speak("No se pudo acceder al micrófono");
-    }
-  }
-
-  void _stopListening() {
-    setState(() {
-      _isListening = false;
-    });
-    _speech.stop();
   }
 
   _submitForm() {
@@ -149,8 +66,9 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
         _speak("Debe aceptar los términos y condiciones");
         return;
       }
-
+      
       _speak("Formulario enviado correctamente. Gracias por registrarse");
+      // Aquí procesarías el formulario
     } else {
       _speak("Por favor, corrija los errores en el formulario");
     }
@@ -164,8 +82,7 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
         actions: [
           IconButton(
             icon: Icon(Icons.volume_up),
-            onPressed: () => _speak(
-                "Formulario de registro. Complete todos los campos marcados como requeridos"),
+            onPressed: () => _speak("Formulario de registro. Complete todos los campos marcados como requeridos"),
             tooltip: 'Leer instrucciones',
           ),
         ],
@@ -177,25 +94,24 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Título con botón de lectura
               Row(
                 children: [
                   Expanded(
                     child: Text(
                       'Complete el formulario:',
-                      style: TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.bold),
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                     ),
                   ),
                   IconButton(
                     icon: Icon(Icons.record_voice_over),
-                    onPressed: () => _speak(
-                        "Formulario de registro. Complete todos los campos marcados con asterisco"),
+                    onPressed: () => _speak("Formulario de registro. Complete todos los campos marcados con asterisco"),
                   ),
                 ],
               ),
               SizedBox(height: 20),
 
-              // --- Campo Nombre ---
+              // Campo Nombre
               _buildTextFieldWithSpeech(
                 controller: _nombreController,
                 label: 'Nombre completo *',
@@ -212,14 +128,13 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
 
               SizedBox(height: 15),
 
-              // --- Campo Correo ---
+              // Campo Email
               _buildTextFieldWithSpeech(
                 controller: _emailController,
                 label: 'Correo electrónico *',
                 hint: 'ejemplo@correo.com',
                 fieldName: 'Correo electrónico',
-                description:
-                    'Requerido. Ingrese un email válido. Puede decir arroba, punto o guion',
+                description: 'Requerido. Ingrese un email válido',
                 keyboardType: TextInputType.emailAddress,
                 validator: (value) {
                   if (value == null || value.isEmpty) {
@@ -234,6 +149,7 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
 
               SizedBox(height: 15),
 
+              // Campo Teléfono
               _buildTextFieldWithSpeech(
                 controller: _telefonoController,
                 label: 'Teléfono',
@@ -245,10 +161,12 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
 
               SizedBox(height: 15),
 
+              // Dropdown con lectura
               _buildDropdownWithSpeech(),
 
               SizedBox(height: 15),
 
+              // Campo Mensaje
               _buildTextFieldWithSpeech(
                 controller: _mensajeController,
                 label: 'Mensaje o comentarios',
@@ -260,10 +178,12 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
 
               SizedBox(height: 20),
 
+              // Checkbox términos
               _buildCheckboxWithSpeech(),
 
               SizedBox(height: 30),
 
+              // Botones de acción
               Row(
                 children: [
                   Expanded(
@@ -279,14 +199,18 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
                   SizedBox(width: 10),
                   IconButton(
                     icon: Icon(Icons.volume_up),
-                    onPressed: () => _speak(
-                        "Botón enviar formulario. Presione para enviar la información"),
+                    onPressed: () => _speak("Botón enviar formulario. Presione para enviar la información"),
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.blue,
+                      foregroundColor: Colors.white,
+                    ),
                   ),
                 ],
               ),
 
               SizedBox(height: 20),
 
+              // Botón para leer todo el formulario
               Center(
                 child: OutlinedButton.icon(
                   onPressed: () => _readFormSummary(),
@@ -301,7 +225,6 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
     );
   }
 
-  // --- Componentes auxiliares ---
   Widget _buildTextFieldWithSpeech({
     required TextEditingController controller,
     required String label,
@@ -318,30 +241,15 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
         Row(
           children: [
             Expanded(
-              child: Text(label,
-                  style: TextStyle(fontWeight: FontWeight.bold)),
+              child: Text(
+                label,
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
             IconButton(
               icon: Icon(Icons.help_outline, size: 18),
-              onPressed: () =>
-                  _readFieldDescription(fieldName, description),
+              onPressed: () => _readFieldDescription(fieldName, description),
               tooltip: 'Leer descripción',
-            ),
-            IconButton(
-              icon: Icon(_isListening && _activeController == controller
-                  ? Icons.mic
-                  : Icons.mic_none),
-              color: _isListening && _activeController == controller
-                  ? Colors.red
-                  : Colors.grey,
-              tooltip: 'Dictar con voz',
-              onPressed: () {
-                if (_isListening && _activeController == controller) {
-                  _stopListening();
-                } else {
-                  _startListening(controller);
-                }
-              },
             ),
           ],
         ),
@@ -368,12 +276,14 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
       children: [
         Row(
           children: [
-            Text('Tipo de consulta *',
-                style: TextStyle(fontWeight: FontWeight.bold)),
+            Text(
+              'Tipo de consulta *',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
             IconButton(
               icon: Icon(Icons.help_outline, size: 18),
-              onPressed: () => _speak(
-                  "Tipo de consulta. Seleccione una opción del menú desplegable"),
+              onPressed: () => _speak("Tipo de consulta. Seleccione una opción del menú desplegable"),
+              tooltip: 'Leer descripción',
             ),
           ],
         ),
@@ -382,7 +292,7 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
           value: _selectedOption,
           items: [
             'Opción 1',
-            'Opción 2',
+            'Opción 2', 
             'Opción 3',
             'Opción 4',
           ].map((String value) {
@@ -415,9 +325,7 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
             setState(() {
               _aceptoTerminos = value!;
             });
-            _speak(value!
-                ? "Términos aceptados"
-                : "Términos no aceptados");
+            _speak(value! ? "Términos aceptados" : "Términos no aceptados");
           },
         ),
         Expanded(
@@ -426,9 +334,7 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
               setState(() {
                 _aceptoTerminos = !_aceptoTerminos;
               });
-              _speak(_aceptoTerminos
-                  ? "Términos aceptados"
-                  : "Términos no aceptados");
+              _speak(_aceptoTerminos ? "Términos aceptados" : "Términos no aceptados");
             },
             child: Text(
               'Acepto los términos y condiciones *',
@@ -438,8 +344,8 @@ class _AccessibleFormScreenState extends State<AccessibleFormScreen> {
         ),
         IconButton(
           icon: Icon(Icons.help_outline, size: 18),
-          onPressed: () => _speak(
-              "Debe aceptar los términos y condiciones para continuar"),
+          onPressed: () => _speak("Debe aceptar los términos y condiciones para continuar"),
+          tooltip: 'Leer descripción',
         ),
       ],
     );
